@@ -1,0 +1,9 @@
+node_modules/
+storage/
+dist/
+generated/
+.env
+.env.local
+*.log
+coverage/
+.turbo/

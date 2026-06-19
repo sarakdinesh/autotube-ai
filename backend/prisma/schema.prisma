@@ -1,0 +1,357 @@
+generator client {
+  provider     = "prisma-client"
+  output       = "../generated/prisma"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  SUPER_ADMIN
+  ADMIN
+  MANAGER
+  EDITOR
+  VIEWER
+}
+
+enum SubscriptionPlan {
+  STARTER
+  PRO
+  AGENCY
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  CANCELLED
+  PAST_DUE
+  TRIALING
+}
+
+enum ChannelStatus {
+  ACTIVE
+  PAUSED
+  DISCONNECTED
+}
+
+enum ProjectStatus {
+  DRAFT
+  TOPIC_FOUND
+  SCRIPT_GENERATED
+  VOICE_GENERATED
+  IMAGES_GENERATED
+  RENDERING
+  THUMBNAIL_GENERATED
+  SEO_GENERATED
+  UPLOADING
+  SCHEDULED
+  PUBLISHED
+  FAILED
+}
+
+enum JobType {
+  TOPIC_DISCOVERY
+  SCRIPT_GENERATION
+  VOICE_GENERATION
+  IMAGE_GENERATION
+  VIDEO_RENDER
+  THUMBNAIL_GENERATION
+  SEO_GENERATION
+  YOUTUBE_UPLOAD
+  ANALYTICS_SYNC
+  WORKFLOW
+}
+
+enum JobStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+model User {
+  id               String           @id @default(cuid())
+  name             String
+  email            String           @unique
+  password         String?
+  role             UserRole         @default(VIEWER)
+  subscriptionPlan SubscriptionPlan @default(STARTER)
+  avatarUrl        String?
+  emailVerified    Boolean          @default(false)
+  createdAt        DateTime         @default(now()) @map("created_at")
+  updatedAt        DateTime         @updatedAt @map("updated_at")
+
+  channels      Channel[]
+  settings      Setting[]
+  subscriptions Subscription[]
+  teamMembers   TeamMember[] @relation("TeamOwner")
+  memberships   TeamMember[] @relation("TeamMember")
+  notifications Notification[]
+
+  @@map("users")
+}
+
+model TeamMember {
+  id        String   @id @default(cuid())
+  ownerId   String   @map("owner_id")
+  userId    String   @map("user_id")
+  role      UserRole @default(VIEWER)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  owner User @relation("TeamOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  user  User @relation("TeamMember", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([ownerId, userId])
+  @@map("team_members")
+}
+
+model Channel {
+  id             String        @id @default(cuid())
+  userId         String        @map("user_id")
+  channelName    String        @map("channel_name")
+  channelId      String?       @map("channel_id")
+  niche          String?
+  language       String        @default("en")
+  status         ChannelStatus @default(ACTIVE)
+  uploadSchedule String?       @map("upload_schedule")
+  brandingAssets Json?         @map("branding_assets")
+  createdAt      DateTime      @default(now()) @map("created_at")
+  updatedAt      DateTime      @updatedAt @map("updated_at")
+
+  user            User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  youtubeAccount  YouTubeAccount?
+  videoProjects   VideoProject[]
+  analytics       Analytics[]
+  workflows       Workflow[]
+
+  @@map("channels")
+}
+
+model YouTubeAccount {
+  id           String    @id @default(cuid())
+  channelId    String    @unique @map("channel_id")
+  accessToken  String    @map("access_token")
+  refreshToken String    @map("refresh_token")
+  tokenExpiry  DateTime? @map("token_expiry")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  channel Channel @relation(fields: [channelId], references: [id], onDelete: Cascade)
+
+  @@map("youtube_accounts")
+}
+
+model VideoProject {
+  id        String        @id @default(cuid())
+  channelId String        @map("channel_id")
+  topic     String?
+  status    ProjectStatus @default(DRAFT)
+  createdAt DateTime      @default(now()) @map("created_at")
+  updatedAt DateTime      @updatedAt @map("updated_at")
+
+  channel    Channel       @relation(fields: [channelId], references: [id], onDelete: Cascade)
+  script     VideoScript?
+  voice      Voice?
+  images     Image[]
+  video      Video?
+  thumbnail  Thumbnail?
+  upload     Upload?
+  seo        SeoMetadata?
+  jobs       Job[]
+
+  @@map("video_projects")
+}
+
+model VideoScript {
+  id          String   @id @default(cuid())
+  projectId   String   @unique @map("project_id")
+  script      Json
+  seoKeywords String[] @map("seo_keywords")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  project VideoProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@map("video_scripts")
+}
+
+model Voice {
+  id        String   @id @default(cuid())
+  projectId String   @unique @map("project_id")
+  voiceUrl  String   @map("voice_url")
+  duration  Float?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  project VideoProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@map("voices")
+}
+
+model Image {
+  id          String   @id @default(cuid())
+  projectId   String   @map("project_id")
+  imageUrl    String   @map("image_url")
+  sceneNumber Int      @map("scene_number")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  project VideoProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@map("images")
+}
+
+model Video {
+  id        String   @id @default(cuid())
+  projectId String   @unique @map("project_id")
+  videoUrl  String   @map("video_url")
+  duration  Float?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  project VideoProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@map("videos")
+}
+
+model Thumbnail {
+  id           String   @id @default(cuid())
+  projectId    String   @unique @map("project_id")
+  thumbnailUrl String   @map("thumbnail_url")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  project VideoProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@map("thumbnails")
+}
+
+model SeoMetadata {
+  id             String   @id @default(cuid())
+  projectId      String   @unique @map("project_id")
+  title          String
+  description    String
+  tags           String[]
+  hashtags       String[]
+  chapters       Json?
+  pinnedComment  String?  @map("pinned_comment")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  project VideoProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@map("seo_metadata")
+}
+
+model Upload {
+  id             String    @id @default(cuid())
+  projectId      String    @unique @map("project_id")
+  youtubeVideoId String?   @map("youtube_video_id")
+  scheduledAt    DateTime? @map("scheduled_at")
+  publishedAt    DateTime? @map("published_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+
+  project VideoProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@map("uploads")
+}
+
+model Analytics {
+  id          String   @id @default(cuid())
+  channelId   String   @map("channel_id")
+  date        DateTime @db.Date
+  views       Int      @default(0)
+  watchTime   Float    @default(0) @map("watch_time")
+  subscribers Int      @default(0)
+  ctr         Float    @default(0)
+  rpm         Float    @default(0)
+  revenue     Float    @default(0)
+  retention   Float    @default(0)
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  channel Channel @relation(fields: [channelId], references: [id], onDelete: Cascade)
+
+  @@unique([channelId, date])
+  @@map("analytics")
+}
+
+model Job {
+  id        String    @id @default(cuid())
+  projectId String?   @map("project_id")
+  type      JobType
+  status    JobStatus @default(PENDING)
+  payload   Json?
+  error     String?
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+
+  project VideoProject? @relation(fields: [projectId], references: [id], onDelete: SetNull)
+
+  @@map("jobs")
+}
+
+model Setting {
+  id        String   @id @default(cuid())
+  userId    String   @map("user_id")
+  key       String
+  value     String
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, key])
+  @@map("settings")
+}
+
+model Subscription {
+  id          String             @id @default(cuid())
+  userId      String             @map("user_id")
+  plan        SubscriptionPlan
+  status      SubscriptionStatus @default(ACTIVE)
+  renewalDate DateTime?          @map("renewal_date")
+  createdAt   DateTime           @default(now()) @map("created_at")
+  updatedAt   DateTime           @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("subscriptions")
+}
+
+model Workflow {
+  id        String   @id @default(cuid())
+  channelId String   @map("channel_id")
+  name      String
+  schedule  String
+  steps     Json
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  channel Channel @relation(fields: [channelId], references: [id], onDelete: Cascade)
+
+  @@map("workflows")
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String   @map("user_id")
+  title     String
+  message   String
+  type      String
+  read      Boolean  @default(false)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("notifications")
+}
+
+model Topic {
+  id          String   @id @default(cuid())
+  title       String
+  score       Float
+  source      String
+  niche       String?
+  keywords    String[]
+  metadata    Json?
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@map("topics")
+}
